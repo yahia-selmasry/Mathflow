@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email            String   @unique @db.VarChar(255)
+  passwordHash     String   @map("password_hash") @db.VarChar(255)
+  displayName      String?  @map("display_name") @db.VarChar(100)
+  grade            Int
+  hobbyPreference  String?  @map("hobby_preference") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  pretestResults PretestResult[]
+  gameProgress   GameProgress[]
+  quizResults    QuizResult[]
+
+  @@index([email], name: "idx_users_email")
+  @@map("users")
+}
+
+model Topic {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @db.VarChar(100)
+  subject     String   @default("math") @db.VarChar(50)
+  description String?
+  orderNum    Int?     @map("order_num")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  pretests       Pretest[]
+  pretestResults PretestResult[]
+  games          Game[]
+  gameProgress   GameProgress[]
+  quizzes        Quiz[]
+  quizResults    QuizResult[]
+
+  @@map("topics")
+}
+
+model Pretest {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  topicId       String   @map("topic_id") @db.Uuid
+  questionText  String   @map("question_text")
+  questionType  String?  @default("multiple_choice") @map("question_type") @db.VarChar(20)
+  options       Json?
+  correctAnswer String?  @map("correct_answer") @db.VarChar(100)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@map("pretests")
+}
+
+model PretestResult {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  topicId     String   @map("topic_id") @db.Uuid
+  score       Int
+  passed      Boolean
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@index([userId, topicId], name: "idx_pretest_results_user_topic")
+  @@map("pretest_results")
+}
+
+model Game {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  topicId   String   @map("topic_id") @db.Uuid
+  gameType  String?  @map("game_type") @db.VarChar(50)
+  hobby     String?  @db.VarChar(50)
+  content   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  topic        Topic          @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  gameProgress GameProgress[]
+
+  @@map("games")
+}
+
+model GameProgress {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  gameId      String    @map("game_id") @db.Uuid
+  topicId     String    @map("topic_id") @db.Uuid
+  completed   Boolean   @default(false)
+  score       Int?
+  attempts    Int       @default(1)
+  startedAt   DateTime  @default(now()) @map("started_at")
+  completedAt DateTime? @map("completed_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game  Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@index([userId, topicId], name: "idx_game_progress_user_topic")
+  @@map("game_progress")
+}
+
+model Quiz {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  topicId       String   @map("topic_id") @db.Uuid
+  questionText  String   @map("question_text")
+  options       Json?
+  correctAnswer String?  @map("correct_answer") @db.VarChar(100)
+  difficulty    Int?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  topic       Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  quizResults QuizResult[]
+
+  @@map("quizzes")
+}
+
+model QuizResult {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  topicId     String   @map("topic_id") @db.Uuid
+  quizId      String   @map("quiz_id") @db.Uuid
+  score       Int
+  submittedAt DateTime @default(now()) @map("submitted_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  quiz  Quiz  @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId, topicId], name: "idx_quiz_results_user_topic")
+  @@index([submittedAt], name: "idx_quiz_results_submitted")
+  @@map("quiz_results")
+}
