@@ -54,31 +54,57 @@ npm install
 npm run dev              # http://localhost:5173
 ```
 
-## Deploying (you run these — requires your own accounts)
+## Deploying to Render
 
-**Database (Neon or Railway Postgres):**
-1. Create a free Postgres instance at neon.tech or railway.app
-2. Copy the connection string into `DATABASE_URL`
+Render hosts the Postgres DB, the backend (Web Service), and the frontend (Static Site) all in one place. Push this repo to GitHub first — Render deploys from a connected repo, not `git push` directly.
 
-**Backend (Railway):**
 ```bash
-npm install -g @railway/cli
-railway login
-cd backend
-railway init
-railway up
-railway variables set DATABASE_URL=... JWT_SECRET=... JWT_EXPIRE_DAYS=7 NODE_ENV=production CORS_ORIGIN=<your-vercel-url>
-railway run npx prisma migrate deploy
-railway run npm run prisma:seed
+git remote add origin <your-github-repo-url>
+git push -u origin main
 ```
 
-**Frontend (Vercel):**
-```bash
-npm install -g vercel
-cd frontend
-vercel login
-vercel --prod
-# set VITE_API_URL env var in Vercel dashboard to your Railway backend URL
-```
+**1. Database — Render Postgres**
+1. Render dashboard → New → PostgreSQL
+2. Name: `mathflow-db`, choose a region close to you, free/starter plan
+3. Once created, copy the **Internal Database URL** (for the backend service, same-region traffic) — you'll paste it as `DATABASE_URL`
 
-Once both are deployed, update `CORS_ORIGIN` on the backend to the final Vercel URL and redeploy.
+**2. Backend — Render Web Service**
+1. New → Web Service → connect the GitHub repo
+2. Root directory: `backend`
+3. Runtime: Node
+4. Build command:
+   ```
+   npm install && npx prisma generate && npx prisma migrate deploy
+   ```
+5. Start command:
+   ```
+   npm start
+   ```
+6. Environment variables:
+   - `DATABASE_URL` = the Internal Database URL from step 1
+   - `JWT_SECRET` = generate a random 32+ char string
+   - `JWT_EXPIRE_DAYS` = `7`
+   - `NODE_ENV` = `production`
+   - `CORS_ORIGIN` = the frontend URL from step 3 (fill in after it exists, then redeploy)
+   - Render sets `PORT` automatically — the app already reads `process.env.PORT`, no action needed
+7. After first deploy succeeds, open the Shell tab (or add a one-off Job) and run:
+   ```
+   npm run prisma:seed
+   ```
+8. Note the backend's public URL, e.g. `https://mathflow-backend.onrender.com`
+
+**3. Frontend — Render Static Site**
+1. New → Static Site → same GitHub repo
+2. Root directory: `frontend`
+3. Build command: `npm install && npm run build`
+4. Publish directory: `dist`
+5. Environment variable: `VITE_API_URL` = the backend URL from step 2.8
+6. Deploy — note the static site URL, e.g. `https://mathflow-frontend.onrender.com`
+
+**4. Close the loop**
+- Go back to the backend service → set `CORS_ORIGIN` to the frontend's actual Render URL → manual redeploy (env var changes need a redeploy to take effect)
+- Visit the frontend URL — that's your shareable link
+
+**Notes specific to Render free tier:**
+- Free web services spin down after 15 min idle and take ~30-50s to wake on the next request — expect a slow first load after inactivity
+- Free Postgres databases expire after 90 days unless upgraded — fine for a demo/portfolio project, just be aware
