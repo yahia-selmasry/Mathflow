@@ -1,8 +1,9 @@
-node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
 .env
-dist/
-build/
-*.log
-npm-debug.log*
+*.egg-info/
+.pytest_cache/
 .DS_Store
-coverage/

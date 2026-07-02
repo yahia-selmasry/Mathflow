@@ -2,20 +2,30 @@
 
 All notable changes to the MathFlow project are logged here.
 
+## 2026-07-02
+
+### Backend language switch: Node → Python
+- User requested the backend be rewritten in Python instead of Node.js
+- Archived the working Node/Express + Prisma backend to `backend-node-archive/` (git history preserved via `git mv`, kept as reference/fallback rather than deleted)
+- Rebuilt `backend/` from scratch in FastAPI + SQLAlchemy + Alembic, contract-identical to the Node version (see details below) — the existing React frontend required zero changes
+- Updated local-dev and Render deployment instructions in this file for the Python stack
+
 ## 2026-07-01
 
 ### Setup
 - Initialized git repository, committed PRD.md
 - Created log.md
 
-### Backend (`backend/`) — Express + PostgreSQL + Prisma
-- Full REST API per PRD Section 6: auth (signup/login/logout), topics, pretests, games, quizzes, progress + graph-data endpoints
-- Prisma schema matching PRD Section 5 (users, topics, pretests, pretest_results, games, game_progress, quizzes, quiz_results) with initial migration
-- JWT auth middleware (`Authorization: Bearer <token>`), bcrypt password hashing, input validation middleware, centralized error handler
-- Error response shape: `{ "error": { "message": "...", "details": [...] } }` (details on 400s only)
-- Seed script (`prisma/seed.js`, idempotent): 4 topics, 20 pretest questions, 20 quiz questions, 64 hobby-templated games (2 types × 8 hobbies × 4 topics)
-- `npm install` succeeded locally (package-lock.json generated), `npx prisma generate` succeeded, syntax-checked all source files
-- Not yet run against a live Postgres instance (none configured in this environment)
+### Backend (`backend/`) — Python (FastAPI + SQLAlchemy + Alembic + PostgreSQL)
+- Rebuilt from Node/Express to Python at the user's request (2026-07-02). The original Node/Express + Prisma backend is preserved at `backend-node-archive/` (not deleted, kept as reference/fallback).
+- Full REST API per PRD Section 6, contract-identical to the archived Node version: auth (signup/login/logout), topics, pretests, games, quizzes, progress + graph-data endpoints
+- SQLAlchemy models ported 1:1 from the Prisma schema (same table/column names, UUID PKs, FKs, indexes, constraints)
+- JWT auth via PyJWT (`Authorization: Bearer <token>`), bcrypt password hashing (10 rounds), Pydantic request validation, centralized error handlers
+- Error response shape unchanged: `{ "error": { "message": "...", "details": [...] } }` (details on 400s only)
+- `seed.py` — direct port of `prisma/seed.js`: 4 topics, 20 pretest questions, 20 quiz questions, 64 hobby-templated games
+- Alembic migration (`alembic/versions/0001_initial_schema.py`) mirrors the original Prisma migration SQL
+- Verified: `py_compile` on all files, full app import, live `uvicorn` boot + curl tests against `/health`, validation errors, and 401s all passed. Not yet run against a live Postgres instance.
+- Minor deviations from Node version (non-breaking): both `/api/topics` and `/api/topics/` are registered (FastAPI is stricter about trailing slashes than Express); malformed non-UUID path params 500 rather than 404 (matches prior Prisma behavior, intentionally not "fixed")
 
 ### Frontend (`frontend/`) — React + Vite + Tailwind + Recharts
 - All 9 pages per PRD Section 9: Landing, Signup, Login, Dashboard, Pretest, Game (Equation Solver + Real-World Challenge), Quiz, Progress
@@ -36,14 +46,16 @@ All notable changes to the MathFlow project are logged here.
 
 ## Running locally
 
-**Backend:**
+**Backend (Python):**
 ```bash
 cd backend
 cp .env.example .env   # fill in a real DATABASE_URL and JWT_SECRET
-npm install
-npx prisma migrate deploy
-npm run prisma:seed
-npm run dev             # http://localhost:3000
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python seed.py
+uvicorn app.main:app --reload --port 3000   # http://localhost:3000
 ```
 
 **Frontend:**
@@ -71,25 +83,25 @@ git push -u origin main
 **2. Backend — Render Web Service**
 1. New → Web Service → connect the GitHub repo
 2. Root directory: `backend`
-3. Runtime: Node
+3. Runtime: Python 3
 4. Build command:
    ```
-   npm install && npx prisma generate && npx prisma migrate deploy
+   pip install -r requirements.txt && alembic upgrade head
    ```
 5. Start command:
    ```
-   npm start
+   uvicorn app.main:app --host 0.0.0.0 --port $PORT
    ```
 6. Environment variables:
    - `DATABASE_URL` = the Internal Database URL from step 1
    - `JWT_SECRET` = generate a random 32+ char string
    - `JWT_EXPIRE_DAYS` = `7`
-   - `NODE_ENV` = `production`
+   - `APP_ENV` = `production`
    - `CORS_ORIGIN` = the frontend URL from step 3 (fill in after it exists, then redeploy)
-   - Render sets `PORT` automatically — the app already reads `process.env.PORT`, no action needed
-7. After first deploy succeeds, open the Shell tab (or add a one-off Job) and run:
+   - Render sets `PORT` automatically — the app already reads it via `$PORT` in the start command, no action needed
+7. After first deploy succeeds, open the Shell tab and run:
    ```
-   npm run prisma:seed
+   python seed.py
    ```
 8. Note the backend's public URL, e.g. `https://mathflow-backend.onrender.com`
 
